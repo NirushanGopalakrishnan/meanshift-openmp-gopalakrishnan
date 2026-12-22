@@ -20,7 +20,7 @@ endif()
 
 find_package(OpenMP REQUIRED)
 
-add_executable(meanshift src/main.cpp)
+add_executable(meanshift src/main.cpp src/mean_shift.cpp)
 target_link_libraries(meanshift PRIVATE OpenMP::OpenMP_CXX)
 
 # istruzioni specifiche della CPU, servono per la vettorizzazione
