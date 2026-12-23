@@ -23,12 +23,32 @@ Dati leggi_csv(const string& nome_file) {
     getline(file, riga);
     dati.d = count(riga.begin(), riga.end(), ',') + 1;
 
+    int num_riga = 1;
     while (getline(file, riga)) {
+        num_riga++;
         if (riga.empty()) continue;
         stringstream ss(riga);
         string campo;
-        while (getline(ss, campo, ',')) dati.valori.push_back(stod(campo));
+        int colonne = 0;
+        while (getline(ss, campo, ',')) {
+            try {
+                dati.valori.push_back(stod(campo));
+            } catch (...) {
+                fprintf(stderr, "Valore non numerico alla riga %d: \"%s\"\n", num_riga, campo.c_str());
+                exit(1);
+            }
+            colonne++;
+        }
+        if (colonne != dati.d) {
+            fprintf(stderr, "La riga %d ha %d colonne invece di %d\n", num_riga, colonne, dati.d);
+            exit(1);
+        }
         dati.n++;
+    }
+
+    if (dati.n == 0) {
+        fprintf(stderr, "Il file %s non contiene punti\n", nome_file.c_str());
+        exit(1);
     }
     return dati;
 }
@@ -60,7 +80,12 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     string file_punti = argv[1];
-    double h = atof(argv[2]);
+    char* fine;
+    double h = strtod(argv[2], &fine);
+    if (*fine != '\0' || !(h > 0)) {
+        fprintf(stderr, "La bandwidth deve essere un numero maggiore di zero\n");
+        return 1;
+    }
     string file_uscita = argc > 3 ? argv[3] : "risultati/etichette.csv";
 
     const double eps = 1e-5 * h;
@@ -81,7 +106,9 @@ int main(int argc, char* argv[]) {
     double media_it = accumulate(ris.iterazioni.begin(), ris.iterazioni.end(), 0.0) / punti.n;
 
     printf("Tempo mean shift: %.3f s\n", tempo);
+    int al_limite = count(ris.iterazioni.begin(), ris.iterazioni.end(), max_iter);
     printf("Iterazioni per punto: min %d, media %.1f, max %d\n", *min_it, media_it, *max_it);
+    if (al_limite > 0) printf("Attenzione: %d punti hanno raggiunto il limite di %d iterazioni\n", al_limite, max_iter);
     printf("Cluster trovati: %d\n", num_cluster);
     for (int c = 0; c < num_cluster; c++) {
         printf("  centro %d: (", c);
