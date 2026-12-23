@@ -43,6 +43,17 @@ void scrivi_etichette(const string& nome_file, const Dati& dati, const vector<in
     }
 }
 
+void scrivi_picchi(const string& nome_file, const Dati& dati, const vector<double>& picchi) {
+    ofstream file(nome_file);
+    file.precision(10);
+    for (int k = 0; k < dati.d; k++) file << (k ? ",x" : "x") << k;
+    file << "\n";
+    for (int i = 0; i < dati.n; i++) {
+        for (int k = 0; k < dati.d; k++) file << (k ? "," : "") << picchi[i * dati.d + k];
+        file << "\n";
+    }
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 3) {
         printf("Uso: %s <file_punti.csv> <bandwidth> [file_uscita.csv]\n", argv[0]);
@@ -79,6 +90,7 @@ int main(int argc, char* argv[]) {
     }
 
     scrivi_etichette(file_uscita, punti, etichette);
-    printf("Etichette salvate in %s\n", file_uscita.c_str());
+    scrivi_picchi("risultati/picchi.csv", punti, ris.picchi);
+    printf("Etichette salvate in %s, picchi in risultati/picchi.csv\n", file_uscita.c_str());
     return 0;
 }
