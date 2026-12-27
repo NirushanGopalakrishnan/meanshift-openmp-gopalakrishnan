@@ -99,6 +99,9 @@ int main(int argc, char* argv[]) {
     Risultato ris = mean_shift(punti, h, eps, max_iter);
     double tempo = omp_get_wtime() - inizio;
 
+    // lo scheduling si sceglie dal terminale con OMP_SCHEDULE, altrimenti si usa dynamic,16
+    if (!getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 16);
+
     inizio = omp_get_wtime();
     Risultato ris_par = mean_shift_parallelo(punti, h, eps, max_iter);
     double tempo_par = omp_get_wtime() - inizio;

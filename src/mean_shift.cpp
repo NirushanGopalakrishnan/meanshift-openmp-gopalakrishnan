@@ -69,7 +69,7 @@ Risultato mean_shift_parallelo(const Dati& punti, double h, double eps, int max_
     {
         vector<double> nuovo(d);  // dichiarato qui dentro: ogni thread ha il suo
 
-        #pragma omp for schedule(dynamic, 16)
+        #pragma omp for schedule(runtime)
         for (int i = 0; i < n; i++) {
             ris.iterazioni[i] = sali(&ris.picchi[i * d], p, n, d, h, eps, max_iter, nuovo);
         }
