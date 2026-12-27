@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -98,6 +99,16 @@ int main(int argc, char* argv[]) {
     Risultato ris = mean_shift(punti, h, eps, max_iter);
     double tempo = omp_get_wtime() - inizio;
 
+    inizio = omp_get_wtime();
+    Risultato ris_par = mean_shift_parallelo(punti, h, eps, max_iter);
+    double tempo_par = omp_get_wtime() - inizio;
+
+    // le due versioni devono dare gli stessi picchi
+    double diff_max = 0.0;
+    for (size_t i = 0; i < ris.picchi.size(); i++) {
+        diff_max = max(diff_max, abs(ris.picchi[i] - ris_par.picchi[i]));
+    }
+
     vector<double> centri;
     vector<int> etichette = raggruppa(ris.picchi, punti.n, punti.d, h / 2, centri);
     int num_cluster = centri.size() / punti.d;
@@ -105,7 +116,10 @@ int main(int argc, char* argv[]) {
     auto [min_it, max_it] = minmax_element(ris.iterazioni.begin(), ris.iterazioni.end());
     double media_it = accumulate(ris.iterazioni.begin(), ris.iterazioni.end(), 0.0) / punti.n;
 
-    printf("Tempo mean shift: %.3f s\n", tempo);
+    printf("Tempo sequenziale: %.3f s\n", tempo);
+    printf("Tempo parallelo:   %.3f s con %d thread\n", tempo_par, omp_get_max_threads());
+    printf("Speedup: %.2f\n", tempo / tempo_par);
+    printf("Differenza massima tra i picchi: %g\n", diff_max);
     int al_limite = count(ris.iterazioni.begin(), ris.iterazioni.end(), max_iter);
     printf("Iterazioni per punto: min %d, media %.1f, max %d\n", *min_it, media_it, *max_it);
     if (al_limite > 0) printf("Attenzione: %d punti hanno raggiunto il limite di %d iterazioni\n", al_limite, max_iter);
