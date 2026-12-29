@@ -75,6 +75,12 @@ void scrivi_picchi(const string& nome_file, const Dati& dati, const vector<doubl
     }
 }
 
+void scrivi_iterazioni(const string& nome_file, const vector<int>& iterazioni) {
+    ofstream file(nome_file);
+    file << "iterazioni\n";
+    for (int it : iterazioni) file << it << "\n";
+}
+
 int main(int argc, char* argv[]) {
     // con --solo-parallelo in fondo si salta la versione sequenziale, utile per le misure ripetute
     bool solo_parallelo = argc > 1 && string(argv[argc - 1]) == "--solo-parallelo";
@@ -141,6 +147,7 @@ int main(int argc, char* argv[]) {
 
     scrivi_etichette(file_uscita, punti, etichette);
     scrivi_picchi("risultati/picchi.csv", punti, ris.picchi);
+    scrivi_iterazioni("risultati/iterazioni.csv", ris.iterazioni);
     printf("Etichette salvate in %s, picchi in risultati/picchi.csv\n", file_uscita.c_str());
     return 0;
 }

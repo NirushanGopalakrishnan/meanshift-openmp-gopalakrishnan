@@ -12,7 +12,10 @@ parser.add_argument("--h", type=float, default=1.0, help="bandwidth")
 parser.add_argument("--ripetizioni", type=int, default=5)
 parser.add_argument("--thread", default="1,2,4,6,8,10", help="numeri di thread da provare")
 parser.add_argument("--macchina", default="mac", help="nome del computer, finisce nel nome del file")
+parser.add_argument("--ordinati", action="store_true", help="usa i punti ordinati da ordina_punti.py")
 args = parser.parse_args()
+
+suffisso = "_ordinati" if args.ordinati else ""
 
 SCHEDULING = ["static", "static,1", "static,16", "dynamic,1", "dynamic,16", "dynamic,256", "dynamic,1000", "guided"]
 numeri_thread = [int(t) for t in args.thread.split(",")]
@@ -20,7 +23,7 @@ numeri_thread = [int(t) for t in args.thread.split(",")]
 
 def lancia(thread, scheduling, sequenziale=False):
     ambiente = dict(os.environ, OMP_NUM_THREADS=str(thread), OMP_SCHEDULE=scheduling)
-    comando = ["./build/meanshift", f"dati/punti_{args.n}.csv", str(args.h)]
+    comando = ["./build/meanshift", f"dati/punti_{args.n}{suffisso}.csv", str(args.h)]
     if not sequenziale:
         comando.append("--solo-parallelo")
     uscita = subprocess.run(comando, env=ambiente, capture_output=True, text=True, check=True).stdout
@@ -45,7 +48,7 @@ for giro in range(args.ripetizioni):
     for c in configurazioni:
         tempi[c].append(lancia(*c))
 
-nome_file = f"risultati/misure_{args.prova}_{args.macchina}.csv"
+nome_file = f"risultati/misure_{args.prova}{suffisso}_{args.macchina}.csv"
 media_seq = statistics.mean(tempi_seq)
 
 print(f"\n{'thread':>6} {'scheduling':>13} {'media':>8} {'dev.std':>8} {'min':>8} {'max':>8} {'speedup':>8}")
