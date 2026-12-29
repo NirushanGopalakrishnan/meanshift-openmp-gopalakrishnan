@@ -76,8 +76,12 @@ void scrivi_picchi(const string& nome_file, const Dati& dati, const vector<doubl
 }
 
 int main(int argc, char* argv[]) {
+    // con --solo-parallelo in fondo si salta la versione sequenziale, utile per le misure ripetute
+    bool solo_parallelo = argc > 1 && string(argv[argc - 1]) == "--solo-parallelo";
+    if (solo_parallelo) argc--;
+
     if (argc < 3) {
-        printf("Uso: %s <file_punti.csv> <bandwidth> [file_uscita.csv]\n", argv[0]);
+        printf("Uso: %s <file_punti.csv> <bandwidth> [file_uscita.csv] [--solo-parallelo]\n", argv[0]);
         return 1;
     }
     string file_punti = argv[1];
@@ -95,21 +99,27 @@ int main(int argc, char* argv[]) {
     Dati punti = leggi_csv(file_punti);
     printf("Letti %d punti di dimensione %d\n", punti.n, punti.d);
 
-    double inizio = omp_get_wtime();
-    Risultato ris = mean_shift(punti, h, eps, max_iter);
-    double tempo = omp_get_wtime() - inizio;
-
     // lo scheduling si sceglie dal terminale con OMP_SCHEDULE, altrimenti si usa dynamic,16
     if (!getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 16);
 
-    inizio = omp_get_wtime();
-    Risultato ris_par = mean_shift_parallelo(punti, h, eps, max_iter);
+    double inizio = omp_get_wtime();
+    Risultato ris = mean_shift_parallelo(punti, h, eps, max_iter);
     double tempo_par = omp_get_wtime() - inizio;
+    printf("Tempo parallelo:   %.3f s con %d thread\n", tempo_par, omp_get_max_threads());
 
-    // le due versioni devono dare gli stessi picchi
-    double diff_max = 0.0;
-    for (size_t i = 0; i < ris.picchi.size(); i++) {
-        diff_max = max(diff_max, abs(ris.picchi[i] - ris_par.picchi[i]));
+    if (!solo_parallelo) {
+        inizio = omp_get_wtime();
+        Risultato ris_seq = mean_shift(punti, h, eps, max_iter);
+        double tempo_seq = omp_get_wtime() - inizio;
+
+        // le due versioni devono dare gli stessi picchi
+        double diff_max = 0.0;
+        for (size_t i = 0; i < ris.picchi.size(); i++) {
+            diff_max = max(diff_max, abs(ris.picchi[i] - ris_seq.picchi[i]));
+        }
+        printf("Tempo sequenziale: %.3f s\n", tempo_seq);
+        printf("Speedup: %.2f\n", tempo_seq / tempo_par);
+        printf("Differenza massima tra i picchi: %g\n", diff_max);
     }
 
     vector<double> centri;
@@ -119,10 +129,6 @@ int main(int argc, char* argv[]) {
     auto [min_it, max_it] = minmax_element(ris.iterazioni.begin(), ris.iterazioni.end());
     double media_it = accumulate(ris.iterazioni.begin(), ris.iterazioni.end(), 0.0) / punti.n;
 
-    printf("Tempo sequenziale: %.3f s\n", tempo);
-    printf("Tempo parallelo:   %.3f s con %d thread\n", tempo_par, omp_get_max_threads());
-    printf("Speedup: %.2f\n", tempo / tempo_par);
-    printf("Differenza massima tra i picchi: %g\n", diff_max);
     int al_limite = count(ris.iterazioni.begin(), ris.iterazioni.end(), max_iter);
     printf("Iterazioni per punto: min %d, media %.1f, max %d\n", *min_it, media_it, *max_it);
     if (al_limite > 0) printf("Attenzione: %d punti hanno raggiunto il limite di %d iterazioni\n", al_limite, max_iter);
