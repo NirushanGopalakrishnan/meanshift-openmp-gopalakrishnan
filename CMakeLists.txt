@@ -20,8 +20,16 @@ endif()
 
 find_package(OpenMP REQUIRED)
 
+# build di controllo, in una cartella a parte: cmake -S . -B build-asan -DSANITIZE=address,undefined
+set(SANITIZE "" CACHE STRING "thread oppure address,undefined")
+if(SANITIZE)
+  add_compile_options(-fsanitize=${SANITIZE} -g -O1 -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=${SANITIZE})
+endif()
+
 add_executable(meanshift src/main.cpp src/mean_shift.cpp src/mean_shift_simd.cpp)
 target_link_libraries(meanshift PRIVATE OpenMP::OpenMP_CXX)
+target_compile_options(meanshift PRIVATE -Wall)
 
 # istruzioni specifiche della CPU, servono per la vettorizzazione
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")

@@ -88,12 +88,14 @@ double differenza_massima(const vector<double>& a, const vector<double>& b) {
 }
 
 int main(int argc, char* argv[]) {
-    // con --solo-parallelo in fondo si salta la versione sequenziale, utile per le misure ripetute
-    bool solo_parallelo = argc > 1 && string(argv[argc - 1]) == "--solo-parallelo";
-    if (solo_parallelo) argc--;
+    // con --solo-parallelo o --solo-simd in fondo si lancia una sola versione, utile per le misure ripetute
+    string ultimo = argv[argc - 1];
+    bool solo_parallelo = ultimo == "--solo-parallelo";
+    bool solo_simd = ultimo == "--solo-simd";
+    if (solo_parallelo || solo_simd) argc--;
 
     if (argc < 3) {
-        printf("Uso: %s <file_punti.csv> <bandwidth> [file_uscita.csv] [--solo-parallelo]\n", argv[0]);
+        printf("Uso: %s <file_punti.csv> <bandwidth> [file_uscita.csv] [--solo-parallelo | --solo-simd]\n", argv[0]);
         return 1;
     }
     string file_punti = argv[1];
@@ -115,11 +117,11 @@ int main(int argc, char* argv[]) {
     if (!getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 16);
 
     double inizio = omp_get_wtime();
-    Risultato ris = mean_shift_parallelo(punti, h, eps, max_iter);
+    Risultato ris = solo_simd ? mean_shift_simd(punti, h, eps, max_iter) : mean_shift_parallelo(punti, h, eps, max_iter);
     double tempo_par = omp_get_wtime() - inizio;
-    printf("Tempo parallelo:   %.3f s con %d thread\n", tempo_par, omp_get_max_threads());
+    printf("Tempo %s %.3f s con %d thread\n", solo_simd ? "simd:       " : "parallelo:  ", tempo_par, omp_get_max_threads());
 
-    if (!solo_parallelo) {
+    if (!solo_parallelo && !solo_simd) {
         inizio = omp_get_wtime();
         Risultato ris_seq = mean_shift(punti, h, eps, max_iter);
         double tempo_seq = omp_get_wtime() - inizio;
