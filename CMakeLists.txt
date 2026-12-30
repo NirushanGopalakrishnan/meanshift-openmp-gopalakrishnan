@@ -31,6 +31,11 @@ add_executable(meanshift src/main.cpp src/mean_shift.cpp src/mean_shift_simd.cpp
 target_link_libraries(meanshift PRIVATE OpenMP::OpenMP_CXX)
 target_compile_options(meanshift PRIVATE -Wall)
 
+# prova separata: critical, atomic e reduction
+add_executable(sincronizzazione src/sincronizzazione.cpp)
+target_link_libraries(sincronizzazione PRIVATE OpenMP::OpenMP_CXX)
+target_compile_options(sincronizzazione PRIVATE -Wall)
+
 # istruzioni specifiche della CPU, servono per la vettorizzazione
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
   target_compile_options(meanshift PRIVATE -mcpu=native)
