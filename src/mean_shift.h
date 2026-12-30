@@ -16,6 +16,7 @@ struct Risultato {
 Risultato mean_shift(const Dati& punti, double h, double eps, int max_iter);
 Risultato mean_shift_parallelo(const Dati& punti, double h, double eps, int max_iter);
 Risultato mean_shift_simd(const Dati& punti, double h, double eps, int max_iter);
+Risultato mean_shift_float(const Dati& punti, double h, double eps, int max_iter);
 
 // unisce i picchi più vicini di "soglia": restituisce l'etichetta del cluster di ogni punto
 std::vector<int> raggruppa(const std::vector<double>& picchi, int n, int d, double soglia,

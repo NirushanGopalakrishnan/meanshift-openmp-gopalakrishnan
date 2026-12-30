@@ -31,6 +31,12 @@ add_executable(meanshift src/main.cpp src/mean_shift.cpp src/mean_shift_simd.cpp
 target_link_libraries(meanshift PRIVATE OpenMP::OpenMP_CXX)
 target_compile_options(meanshift PRIVATE -Wall)
 
+# stesso programma con la vettorizzazione spenta, per vedere quanto conta
+add_executable(meanshift_senza_simd src/main.cpp src/mean_shift.cpp src/mean_shift_simd.cpp)
+target_link_libraries(meanshift_senza_simd PRIVATE OpenMP::OpenMP_CXX)
+target_compile_definitions(meanshift_senza_simd PRIVATE VETTORIZZA=false)
+target_compile_options(meanshift_senza_simd PRIVATE -Wall -fno-tree-vectorize -fno-tree-slp-vectorize)
+
 # prova separata: critical, atomic e reduction
 add_executable(sincronizzazione src/sincronizzazione.cpp)
 target_link_libraries(sincronizzazione PRIVATE OpenMP::OpenMP_CXX)
@@ -38,10 +44,12 @@ target_compile_options(sincronizzazione PRIVATE -Wall)
 
 # istruzioni specifiche della CPU, servono per la vettorizzazione
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-  target_compile_options(meanshift PRIVATE -mcpu=native)
+  set(OPZIONE_CPU -mcpu=native)
 else()
-  target_compile_options(meanshift PRIVATE -march=native)
+  set(OPZIONE_CPU -march=native)
 endif()
+target_compile_options(meanshift PRIVATE ${OPZIONE_CPU})
+target_compile_options(meanshift_senza_simd PRIVATE ${OPZIONE_CPU})
 
 # con -ffast-math il compilatore può vettorizzare anche exp; solo per la versione SIMD
 set(OPZIONI_SIMD -ffast-math)

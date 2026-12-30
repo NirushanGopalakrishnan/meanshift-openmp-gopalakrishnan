@@ -6,7 +6,7 @@ import statistics
 import subprocess
 
 parser = argparse.ArgumentParser(description="Ripete le misure dei tempi e calcola media, mediana, deviazione standard, minimo e massimo")
-parser.add_argument("prova", choices=["thread", "scheduling"], help="cosa far variare")
+parser.add_argument("prova", choices=["thread", "scheduling", "vettorizzazione"], help="cosa far variare")
 parser.add_argument("--n", type=int, default=10000, help="numero di punti dei dati")
 parser.add_argument("--h", type=float, default=1.0, help="bandwidth")
 parser.add_argument("--ripetizioni", type=int, default=5)
@@ -23,15 +23,19 @@ numeri_thread = [int(t) for t in args.thread.split(",")]
 
 def lancia(versione, thread, scheduling):
     ambiente = dict(os.environ, OMP_NUM_THREADS=str(thread), OMP_SCHEDULE=scheduling)
-    comando = ["./build/meanshift", f"dati/punti_{args.n}{suffisso}.csv", str(args.h)]
-    if versione != "sequenziale":
-        comando.append(f"--solo-{versione}")
+    # simd_spento e float_spento sono le stesse versioni compilate senza vettorizzazione
+    programma = "meanshift_senza_simd" if versione.endswith("_spento") else "meanshift"
+    versione = versione.removesuffix("_spento")
+    comando = [f"./build/{programma}", f"dati/punti_{args.n}{suffisso}.csv", str(args.h), f"--solo-{versione}"]
     uscita = subprocess.run(comando, env=ambiente, capture_output=True, text=True, check=True).stdout
     return float(re.search(rf"Tempo {versione}:\s+([\d.]+)", uscita).group(1))
 
 
 if args.prova == "thread":
-    configurazioni = [(v, t, "dynamic,16") for v in ("parallelo", "simd") for t in numeri_thread]
+    configurazioni = [(v, t, "dynamic,16") for v in ("parallelo", "simd", "float") for t in numeri_thread]
+elif args.prova == "vettorizzazione":
+    versioni = ("simd_spento", "simd", "float_spento", "float")
+    configurazioni = [(v, t, "dynamic,16") for t in (1, max(numeri_thread)) for v in versioni]
 else:
     configurazioni = [("parallelo", max(numeri_thread), s) for s in SCHEDULING]
 
@@ -50,7 +54,7 @@ for giro in range(args.ripetizioni):
 nome_file = f"risultati/misure_{args.prova}{suffisso}_{args.macchina}.csv"
 media_seq = statistics.mean(tempi_seq)
 
-print(f"\n{'versione':>11} {'thread':>6} {'scheduling':>12} {'media':>8} {'mediana':>8} {'dev.std':>8} {'min':>8} {'max':>8} {'speedup':>8}")
+print(f"\n{'versione':>12} {'thread':>6} {'scheduling':>12} {'media':>8} {'mediana':>8} {'dev.std':>8} {'min':>8} {'max':>8} {'speedup':>8}")
 with open(nome_file, "w", newline="") as f:
     tabella = csv.writer(f)
     tabella.writerow(["punti", "versione", "thread", "scheduling", "media", "mediana", "dev_std", "min", "max", "speedup"])
@@ -60,7 +64,7 @@ with open(nome_file, "w", newline="") as f:
         mediana = statistics.median(valori)
         dev = statistics.stdev(valori) if len(valori) > 1 else 0.0
         speedup = media_seq / media
-        print(f"{versione:>11} {thread:>6} {scheduling:>12} {media:8.3f} {mediana:8.3f} {dev:8.3f} {min(valori):8.3f} {max(valori):8.3f} {speedup:8.2f}")
+        print(f"{versione:>12} {thread:>6} {scheduling:>12} {media:8.3f} {mediana:8.3f} {dev:8.3f} {min(valori):8.3f} {max(valori):8.3f} {speedup:8.2f}")
         tabella.writerow([args.n, versione, thread, scheduling, f"{media:.4f}", f"{mediana:.4f}", f"{dev:.4f}", min(valori), max(valori), f"{speedup:.3f}"])
 
 print(f"\nSalvato in {nome_file}")

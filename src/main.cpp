@@ -87,15 +87,31 @@ double differenza_massima(const vector<double>& a, const vector<double>& b) {
     return massima;
 }
 
+Risultato lancia(const string& versione, const Dati& punti, double h, double eps, int max_iter) {
+    if (versione == "parallelo") return mean_shift_parallelo(punti, h, eps, max_iter);
+    if (versione == "simd") return mean_shift_simd(punti, h, eps, max_iter);
+    if (versione == "float") return mean_shift_float(punti, h, eps, max_iter);
+    return mean_shift(punti, h, eps, max_iter);
+}
+
 int main(int argc, char* argv[]) {
-    // con --solo-parallelo o --solo-simd in fondo si lancia una sola versione, utile per le misure ripetute
+    vector<string> versioni = {"sequenziale", "parallelo", "simd", "float"};
+
+    // con --solo-parallelo, --solo-simd... in fondo si lancia una sola versione, utile per le misure ripetute
     string ultimo = argv[argc - 1];
-    bool solo_parallelo = ultimo == "--solo-parallelo";
-    bool solo_simd = ultimo == "--solo-simd";
-    if (solo_parallelo || solo_simd) argc--;
+    if (ultimo.rfind("--solo-", 0) == 0) {
+        string scelta = ultimo.substr(7);
+        if (find(versioni.begin(), versioni.end(), scelta) == versioni.end()) {
+            fprintf(stderr, "Versione sconosciuta: %s\n", scelta.c_str());
+            return 1;
+        }
+        versioni = {scelta};
+        argc--;
+    }
 
     if (argc < 3) {
-        printf("Uso: %s <file_punti.csv> <bandwidth> [file_uscita.csv] [--solo-parallelo | --solo-simd]\n", argv[0]);
+        printf("Uso: %s <file_punti.csv> <bandwidth> [file_uscita.csv] [--solo-<versione>]\n", argv[0]);
+        printf("Versioni: sequenziale, parallelo, simd, float\n");
         return 1;
     }
     string file_punti = argv[1];
@@ -111,36 +127,39 @@ int main(int argc, char* argv[]) {
     const int max_iter = 300;
 
     Dati punti = leggi_csv(file_punti);
-    printf("Letti %d punti di dimensione %d\n", punti.n, punti.d);
+    printf("Letti %d punti di dimensione %d, %d thread\n", punti.n, punti.d, omp_get_max_threads());
 
     // lo scheduling si sceglie dal terminale con OMP_SCHEDULE, altrimenti si usa dynamic,16
     if (!getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 16);
 
-    double inizio = omp_get_wtime();
-    Risultato ris = solo_simd ? mean_shift_simd(punti, h, eps, max_iter) : mean_shift_parallelo(punti, h, eps, max_iter);
-    double tempo_par = omp_get_wtime() - inizio;
-    printf("Tempo %s %.3f s con %d thread\n", solo_simd ? "simd:       " : "parallelo:  ", tempo_par, omp_get_max_threads());
+    // la prima versione fa da riferimento per le altre
+    Risultato ris;
+    vector<double> centri;
+    vector<int> etichette;
+    double tempo_rif = 0.0;
 
-    if (!solo_parallelo && !solo_simd) {
-        inizio = omp_get_wtime();
-        Risultato ris_seq = mean_shift(punti, h, eps, max_iter);
-        double tempo_seq = omp_get_wtime() - inizio;
+    for (size_t v = 0; v < versioni.size(); v++) {
+        double inizio = omp_get_wtime();
+        Risultato r = lancia(versioni[v], punti, h, eps, max_iter);
+        double tempo = omp_get_wtime() - inizio;
+        printf("Tempo %s: %.3f s", versioni[v].c_str(), tempo);
 
-        inizio = omp_get_wtime();
-        Risultato ris_simd = mean_shift_simd(punti, h, eps, max_iter);
-        double tempo_simd = omp_get_wtime() - inizio;
-
-        printf("Tempo simd:        %.3f s con %d thread\n", tempo_simd, omp_get_max_threads());
-        printf("Tempo sequenziale: %.3f s\n", tempo_seq);
-        printf("Speedup parallelo: %.2f\n", tempo_seq / tempo_par);
-        printf("Speedup simd:      %.2f\n", tempo_seq / tempo_simd);
-        // tutte le versioni devono dare gli stessi picchi
-        printf("Differenza massima tra i picchi: parallelo %g, simd %g\n",
-               differenza_massima(ris.picchi, ris_seq.picchi), differenza_massima(ris_simd.picchi, ris_seq.picchi));
+        vector<double> centri_r;
+        vector<int> etichette_r = raggruppa(r.picchi, punti.n, punti.d, h / 2, centri_r);
+        if (v == 0) {
+            ris = r;
+            centri = centri_r;
+            etichette = etichette_r;
+            tempo_rif = tempo;
+        } else {
+            int diverse = 0;
+            for (int i = 0; i < punti.n; i++) diverse += etichette_r[i] != etichette[i];
+            printf(" | speedup %.2f | differenza massima dei picchi %.1e | etichette diverse %d", tempo_rif / tempo,
+                   differenza_massima(r.picchi, ris.picchi), diverse);
+        }
+        printf("\n");
     }
 
-    vector<double> centri;
-    vector<int> etichette = raggruppa(ris.picchi, punti.n, punti.d, h / 2, centri);
     int num_cluster = centri.size() / punti.d;
 
     auto [min_it, max_it] = minmax_element(ris.iterazioni.begin(), ris.iterazioni.end());
