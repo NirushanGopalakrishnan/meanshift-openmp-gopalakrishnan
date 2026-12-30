@@ -20,7 +20,7 @@ endif()
 
 find_package(OpenMP REQUIRED)
 
-add_executable(meanshift src/main.cpp src/mean_shift.cpp)
+add_executable(meanshift src/main.cpp src/mean_shift.cpp src/mean_shift_simd.cpp)
 target_link_libraries(meanshift PRIVATE OpenMP::OpenMP_CXX)
 
 # istruzioni specifiche della CPU, servono per la vettorizzazione
@@ -29,3 +29,15 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
 else()
   target_compile_options(meanshift PRIVATE -march=native)
 endif()
+
+# con -ffast-math il compilatore può vettorizzare anche exp; solo per la versione SIMD
+set(OPZIONI_SIMD -ffast-math)
+if(APPLE)
+  # exp vettorizzata della libreria di sistema di Apple, se il compilatore la supporta
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag("-fveclib=Darwin_libsystem_m" HA_EXP_VETTORIZZATA)
+  if(HA_EXP_VETTORIZZATA)
+    list(APPEND OPZIONI_SIMD -fveclib=Darwin_libsystem_m)
+  endif()
+endif()
+set_source_files_properties(src/mean_shift_simd.cpp PROPERTIES COMPILE_OPTIONS "${OPZIONI_SIMD}")

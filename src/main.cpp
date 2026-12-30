@@ -81,6 +81,12 @@ void scrivi_iterazioni(const string& nome_file, const vector<int>& iterazioni) {
     for (int it : iterazioni) file << it << "\n";
 }
 
+double differenza_massima(const vector<double>& a, const vector<double>& b) {
+    double massima = 0.0;
+    for (size_t i = 0; i < a.size(); i++) massima = max(massima, abs(a[i] - b[i]));
+    return massima;
+}
+
 int main(int argc, char* argv[]) {
     // con --solo-parallelo in fondo si salta la versione sequenziale, utile per le misure ripetute
     bool solo_parallelo = argc > 1 && string(argv[argc - 1]) == "--solo-parallelo";
@@ -118,14 +124,17 @@ int main(int argc, char* argv[]) {
         Risultato ris_seq = mean_shift(punti, h, eps, max_iter);
         double tempo_seq = omp_get_wtime() - inizio;
 
-        // le due versioni devono dare gli stessi picchi
-        double diff_max = 0.0;
-        for (size_t i = 0; i < ris.picchi.size(); i++) {
-            diff_max = max(diff_max, abs(ris.picchi[i] - ris_seq.picchi[i]));
-        }
+        inizio = omp_get_wtime();
+        Risultato ris_simd = mean_shift_simd(punti, h, eps, max_iter);
+        double tempo_simd = omp_get_wtime() - inizio;
+
+        printf("Tempo simd:        %.3f s con %d thread\n", tempo_simd, omp_get_max_threads());
         printf("Tempo sequenziale: %.3f s\n", tempo_seq);
-        printf("Speedup: %.2f\n", tempo_seq / tempo_par);
-        printf("Differenza massima tra i picchi: %g\n", diff_max);
+        printf("Speedup parallelo: %.2f\n", tempo_seq / tempo_par);
+        printf("Speedup simd:      %.2f\n", tempo_seq / tempo_simd);
+        // tutte le versioni devono dare gli stessi picchi
+        printf("Differenza massima tra i picchi: parallelo %g, simd %g\n",
+               differenza_massima(ris.picchi, ris_seq.picchi), differenza_massima(ris_simd.picchi, ris_seq.picchi));
     }
 
     vector<double> centri;
