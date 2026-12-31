@@ -73,3 +73,5 @@ relazione/diario.md
 risultati/etichette*.csv
 risultati/picchi*.csv
 risultati/iterazioni.csv
+
+dati/casi_limite/
