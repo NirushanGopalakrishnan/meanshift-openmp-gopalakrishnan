@@ -3,104 +3,101 @@
 
 using namespace std;
 
-// fa salire un solo punto fino alla sua cima e restituisce quante iterazioni ha fatto
-// x: posizione del punto (viene modificata), p: punti originali (solo letti)
-static int sali(double* x, const double* p, int n, int d, double h, double eps, int max_iter,
-                vector<double>& nuovo) {
-    const double coeff = 1.0 / (2.0 * h * h);
-    int it = 0;
+int sposta_punto(double* x, const Dati& punti, double h, double eps, int max_iter, vector<double>& media) {
+    int n = punti.n;
+    int d = punti.d;
+    double coeff = 1.0 / (2.0 * h * h);
+    int iterazioni = 0;
 
-    while (it < max_iter) {
-        for (int k = 0; k < d; k++) nuovo[k] = 0.0;
+    while (iterazioni < max_iter) {
+        for (int k = 0; k < d; k++) media[k] = 0.0;
         double somma_pesi = 0.0;
 
-        // media pesata di tutti i punti originali
         for (int j = 0; j < n; j++) {
-            double dist2 = 0.0;
+            double distanza_quadrata = 0.0;
             for (int k = 0; k < d; k++) {
-                double diff = x[k] - p[j * d + k];
-                dist2 += diff * diff;
+                double diff = x[k] - punti.valori[j * d + k];
+                distanza_quadrata += diff * diff;
             }
-            double peso = exp(-dist2 * coeff);
-            for (int k = 0; k < d; k++) nuovo[k] += peso * p[j * d + k];
+            double peso = exp(-distanza_quadrata * coeff);
+            for (int k = 0; k < d; k++) media[k] += peso * punti.valori[j * d + k];
             somma_pesi += peso;
         }
 
-        double spostamento2 = 0.0;
+        double spostamento_quadrato = 0.0;
         for (int k = 0; k < d; k++) {
-            nuovo[k] /= somma_pesi;
-            double diff = nuovo[k] - x[k];
-            spostamento2 += diff * diff;
-            x[k] = nuovo[k];
+            media[k] /= somma_pesi;
+            double diff = media[k] - x[k];
+            spostamento_quadrato += diff * diff;
+            x[k] = media[k];
         }
-        it++;
+        iterazioni++;
 
-        if (spostamento2 < eps * eps) break;
+        if (spostamento_quadrato < eps * eps) break;
     }
-    return it;
+    return iterazioni;
 }
 
 Risultato mean_shift(const Dati& punti, double h, double eps, int max_iter) {
-    const int n = punti.n;
-    const int d = punti.d;
-    const double* p = punti.valori.data();
+    int n = punti.n;
+    int d = punti.d;
 
-    Risultato ris;
-    ris.picchi = punti.valori;
-    ris.iterazioni.assign(n, 0);
+    Risultato risultato;
+    risultato.picchi = punti.valori;
+    risultato.iterazioni.resize(n);
 
-    vector<double> nuovo(d);
+    vector<double> media(d);
     for (int i = 0; i < n; i++) {
-        ris.iterazioni[i] = sali(&ris.picchi[i * d], p, n, d, h, eps, max_iter, nuovo);
+        risultato.iterazioni[i] = sposta_punto(&risultato.picchi[i * d], punti, h, eps, max_iter, media);
     }
-    return ris;
+    return risultato;
 }
 
 Risultato mean_shift_parallelo(const Dati& punti, double h, double eps, int max_iter) {
-    const int n = punti.n;
-    const int d = punti.d;
-    const double* p = punti.valori.data();
+    int n = punti.n;
+    int d = punti.d;
 
-    Risultato ris;
-    ris.picchi = punti.valori;
-    ris.iterazioni.assign(n, 0);
+    Risultato risultato;
+    risultato.picchi = punti.valori;
+    risultato.iterazioni.resize(n);
 
     #pragma omp parallel
     {
-        vector<double> nuovo(d);  // dichiarato qui dentro: ogni thread ha il suo
+        vector<double> media(d);
 
         #pragma omp for schedule(runtime)
         for (int i = 0; i < n; i++) {
-            ris.iterazioni[i] = sali(&ris.picchi[i * d], p, n, d, h, eps, max_iter, nuovo);
+            risultato.iterazioni[i] = sposta_punto(&risultato.picchi[i * d], punti, h, eps, max_iter, media);
         }
     }
-    return ris;
+    return risultato;
 }
 
-vector<int> raggruppa(const vector<double>& picchi, int n, int d, double soglia,
-                           vector<double>& centri) {
+vector<int> raggruppa(const vector<double>& picchi, int n, int d, double soglia, vector<double>& centri) {
     vector<int> etichette(n);
-    centri.clear();
     int num_centri = 0;
+    centri.clear();
 
     for (int i = 0; i < n; i++) {
-        const double* x = &picchi[i * d];
-        int trovato = -1;
-
-        for (int c = 0; c < num_centri && trovato < 0; c++) {
-            double dist2 = 0.0;
+        int cluster = -1;
+        for (int j = 0; j < num_centri; j++) {
+            double distanza_quadrata = 0.0;
             for (int k = 0; k < d; k++) {
-                double diff = x[k] - centri[c * d + k];
-                dist2 += diff * diff;
+                double diff = picchi[i * d + k] - centri[j * d + k];
+                distanza_quadrata += diff * diff;
             }
-            if (dist2 < soglia * soglia) trovato = c;
+            if (distanza_quadrata < soglia * soglia) {
+                cluster = j;
+                break;
+            }
         }
 
-        if (trovato < 0) {
-            for (int k = 0; k < d; k++) centri.push_back(x[k]);
-            trovato = num_centri++;
+        if (cluster == -1) {
+            for (int k = 0; k < d; k++) centri.push_back(picchi[i * d + k]);
+            cluster = num_centri;
+            num_centri++;
         }
-        etichette[i] = trovato;
+        etichette[i] = cluster;
     }
     return etichette;
 }

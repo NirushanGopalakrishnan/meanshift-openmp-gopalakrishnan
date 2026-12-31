@@ -4,104 +4,101 @@
 
 using namespace std;
 
-// la stessa versione si compila anche con la vettorizzazione spenta, per confrontare i tempi
 #ifndef VETTORIZZA
 #define VETTORIZZA true
 #endif
 
-// come sali, ma con i punti in formato SoA (prima tutte le x, poi tutte le y...)
-// e i calcoli fatti a blocchi, con un ciclo semplice per ogni passaggio.
-// T è il tipo usato nei calcoli, float o double: con float entrano il doppio dei numeri in un registro.
-// La posizione del punto e i totali restano comunque in double
-template <typename T>
-static int sali_simd(double* x, const T* q, int n, int d, double h, double eps, int max_iter,
-                     vector<double>& nuovo) {
-    const int BLOCCO = 512;
-    const T coeff = 1.0 / (2.0 * h * h);
-    T dist2[BLOCCO], peso[BLOCCO];
-    int it = 0;
+const int DIM_BLOCCO = 512;
+const int ESPONENTE_MAX = 80;
 
-    while (it < max_iter) {
-        for (int k = 0; k < d; k++) nuovo[k] = 0.0;
+template <typename T>
+int sposta_punto_simd(double* x, const vector<T>& valori, int n, int d, double h, double eps,
+                      int max_iter, vector<double>& media) {
+    T coeff = 1.0 / (2.0 * h * h);
+    T distanze_quadrate[DIM_BLOCCO], pesi[DIM_BLOCCO];
+    int iterazioni = 0;
+
+    while (iterazioni < max_iter) {
+        for (int k = 0; k < d; k++) media[k] = 0.0;
         double somma_pesi = 0.0;
 
-        for (int inizio = 0; inizio < n; inizio += BLOCCO) {
-            const int m = min(BLOCCO, n - inizio);
+        for (int inizio = 0; inizio < n; inizio += DIM_BLOCCO) {
+            int punti_blocco = min(DIM_BLOCCO, n - inizio);
 
-            for (int j = 0; j < m; j++) dist2[j] = 0;
+            for (int j = 0; j < punti_blocco; j++) distanze_quadrate[j] = 0;
             for (int k = 0; k < d; k++) {
-                const T* coord = q + (size_t)k * n + inizio;
-                const T xk = x[k];
-                #pragma omp simd if(simd : VETTORIZZA)
-                for (int j = 0; j < m; j++) {
-                    T diff = xk - coord[j];
-                    dist2[j] += diff * diff;
+                const T* valori_blocco = &valori[k * n + inizio];
+                T coordinata = x[k];
+                #pragma omp simd if(VETTORIZZA)
+                for (int j = 0; j < punti_blocco; j++) {
+                    T diff = coordinata - valori_blocco[j];
+                    distanze_quadrate[j] += diff * diff;
                 }
             }
 
-            T pesi_blocco = 0;
-            #pragma omp simd if(simd : VETTORIZZA) reduction(+ : pesi_blocco)
-            for (int j = 0; j < m; j++) {
-                // e^-80 è già zero in pratica: senza limite i float diventano così piccoli da rallentare la CPU
-                T esponente = min(dist2[j] * coeff, T(80));
-                peso[j] = exp(-esponente);
-                pesi_blocco += peso[j];
+            T somma_pesi_blocco = 0;
+            #pragma omp simd if(VETTORIZZA) reduction(+ : somma_pesi_blocco)
+            for (int j = 0; j < punti_blocco; j++) {
+                T esponente = min(distanze_quadrate[j] * coeff, T(ESPONENTE_MAX));
+                pesi[j] = exp(-esponente);
+                somma_pesi_blocco += pesi[j];
             }
-            somma_pesi += pesi_blocco;
+            somma_pesi += somma_pesi_blocco;
 
             for (int k = 0; k < d; k++) {
-                const T* coord = q + (size_t)k * n + inizio;
+                const T* valori_blocco = &valori[k * n + inizio];
                 T somma = 0;
-                #pragma omp simd if(simd : VETTORIZZA) reduction(+ : somma)
-                for (int j = 0; j < m; j++) somma += peso[j] * coord[j];
-                nuovo[k] += somma;
+                #pragma omp simd if(VETTORIZZA) reduction(+ : somma)
+                for (int j = 0; j < punti_blocco; j++) somma += pesi[j] * valori_blocco[j];
+                media[k] += somma;
             }
         }
 
-        double spostamento2 = 0.0;
+        double spostamento_quadrato = 0.0;
         for (int k = 0; k < d; k++) {
-            nuovo[k] /= somma_pesi;
-            double diff = nuovo[k] - x[k];
-            spostamento2 += diff * diff;
-            x[k] = nuovo[k];
+            media[k] /= somma_pesi;
+            double diff = media[k] - x[k];
+            spostamento_quadrato += diff * diff;
+            x[k] = media[k];
         }
-        it++;
+        iterazioni++;
 
-        if (spostamento2 < eps * eps) break;
+        if (spostamento_quadrato < eps * eps) break;
     }
-    return it;
+    return iterazioni;
 }
 
 template <typename T>
-static Risultato esegui(const Dati& punti, double h, double eps, int max_iter) {
-    const int n = punti.n;
-    const int d = punti.d;
+Risultato mean_shift_vettorizzato(const Dati& punti, double h, double eps, int max_iter) {
+    int n = punti.n;
+    int d = punti.d;
 
-    // copia dei punti in formato SoA
-    vector<T> soa((size_t)n * d);
-    for (int i = 0; i < n; i++)
-        for (int k = 0; k < d; k++) soa[(size_t)k * n + i] = punti.valori[i * d + k];
+    vector<T> valori(n * d);
+    for (int i = 0; i < n; i++) {
+        for (int k = 0; k < d; k++) valori[k * n + i] = punti.valori[i * d + k];
+    }
 
-    Risultato ris;
-    ris.picchi = punti.valori;
-    ris.iterazioni.assign(n, 0);
+    Risultato risultato;
+    risultato.picchi = punti.valori;
+    risultato.iterazioni.resize(n);
 
     #pragma omp parallel
     {
-        vector<double> nuovo(d);
+        vector<double> media(d);
 
         #pragma omp for schedule(runtime)
         for (int i = 0; i < n; i++) {
-            ris.iterazioni[i] = sali_simd(&ris.picchi[i * d], soa.data(), n, d, h, eps, max_iter, nuovo);
+            double* x = &risultato.picchi[i * d];
+            risultato.iterazioni[i] = sposta_punto_simd(x, valori, n, d, h, eps, max_iter, media);
         }
     }
-    return ris;
+    return risultato;
 }
 
 Risultato mean_shift_simd(const Dati& punti, double h, double eps, int max_iter) {
-    return esegui<double>(punti, h, eps, max_iter);
+    return mean_shift_vettorizzato<double>(punti, h, eps, max_iter);
 }
 
 Risultato mean_shift_float(const Dati& punti, double h, double eps, int max_iter) {
-    return esegui<float>(punti, h, eps, max_iter);
+    return mean_shift_vettorizzato<float>(punti, h, eps, max_iter);
 }

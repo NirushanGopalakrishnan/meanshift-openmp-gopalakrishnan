@@ -13,18 +13,16 @@ centri_veri = np.loadtxt(f"dati/centri_{args.n}.csv", delimiter=",", skiprows=1)
 
 num_cluster = etichette.max() + 1
 print(f"Cluster trovati: {num_cluster}, centri veri: {len(centri_veri)}")
-print(f"{'cluster':>7} {'punti':>6} {'media trovata':>20} {'centro vero':>20} {'distanza':>9}")
 
-medie = []
-for c in range(num_cluster):
-    membri = punti[etichette == c]
-    media = membri.mean(axis=0)
-    medie.append(media)
-    distanze = np.linalg.norm(centri_veri - media, axis=1)
-    vicino = distanze.argmin()
-    print(f"{c:>7} {len(membri):>6} ({media[0]:8.3f}, {media[1]:8.3f}) "
-          f"({centri_veri[vicino][0]:8.3f}, {centri_veri[vicino][1]:8.3f}) {distanze[vicino]:9.3f}")
-medie = np.array(medie)
+medie = np.zeros((num_cluster, 2))
+for i in range(num_cluster):
+    punti_cluster = punti[etichette == i]
+    medie[i] = punti_cluster.mean(axis=0)
+
+    distanze = np.linalg.norm(centri_veri - medie[i], axis=1)
+    x, y = centri_veri[distanze.argmin()]
+    print(f"cluster {i}: {len(punti_cluster)} punti, media ({medie[i][0]:.3f}, {medie[i][1]:.3f}), "
+          f"centro vero ({x:.3f}, {y:.3f}), distanza {distanze.min():.3f}")
 
 plt.figure(figsize=(7, 7))
 plt.scatter(punti[:, 0], punti[:, 1], c=etichette, s=2, cmap="tab10", alpha=0.5)

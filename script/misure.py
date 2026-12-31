@@ -1,7 +1,6 @@
 import argparse
 import csv
 import os
-import re
 import statistics
 import subprocess
 
@@ -9,62 +8,81 @@ parser = argparse.ArgumentParser(description="Ripete le misure dei tempi e calco
 parser.add_argument("prova", choices=["thread", "scheduling", "vettorizzazione"], help="cosa far variare")
 parser.add_argument("--n", type=int, default=10000, help="numero di punti dei dati")
 parser.add_argument("--h", type=float, default=1.0, help="bandwidth")
-parser.add_argument("--ripetizioni", type=int, default=5)
+parser.add_argument("--ripetizioni", type=int, default=5, help="almeno 2, altrimenti non c'è deviazione standard")
 parser.add_argument("--thread", default="1,2,4,6,8,10", help="numeri di thread da provare")
 parser.add_argument("--macchina", default="mac", help="nome del computer, finisce nel nome del file")
 parser.add_argument("--ordinati", action="store_true", help="usa i punti ordinati da ordina_punti.py")
 args = parser.parse_args()
 
-suffisso = "_ordinati" if args.ordinati else ""
+file_punti = f"dati/punti_{args.n}.csv"
+file_uscita = f"risultati/misure_{args.prova}_{args.macchina}.csv"
+if args.ordinati:
+    file_punti = f"dati/punti_{args.n}_ordinati.csv"
+    file_uscita = f"risultati/misure_{args.prova}_ordinati_{args.macchina}.csv"
 
-SCHEDULING = ["static", "static,1", "static,16", "dynamic,1", "dynamic,16", "dynamic,256", "dynamic,1000", "guided"]
-numeri_thread = [int(t) for t in args.thread.split(",")]
+numeri_thread = [int(numero) for numero in args.thread.split(",")]
+max_thread = max(numeri_thread)
 
 
-def lancia(versione, thread, scheduling):
-    ambiente = dict(os.environ, OMP_NUM_THREADS=str(thread), OMP_SCHEDULE=scheduling)
-    # simd_spento e float_spento sono le stesse versioni compilate senza vettorizzazione
-    programma = "meanshift_senza_simd" if versione.endswith("_spento") else "meanshift"
-    versione = versione.removesuffix("_spento")
-    comando = [f"./build/{programma}", f"dati/punti_{args.n}{suffisso}.csv", str(args.h), f"--solo-{versione}"]
+def misura(versione, thread, scheduling):
+    programma = "./build/meanshift"
+    if versione.endswith("_spento"):
+        programma = "./build/meanshift_senza_simd"
+        versione = versione.replace("_spento", "")
+
+    ambiente = os.environ.copy()
+    ambiente["OMP_NUM_THREADS"] = str(thread)
+    ambiente["OMP_SCHEDULE"] = scheduling
+    comando = [programma, file_punti, str(args.h), f"--solo-{versione}"]
     uscita = subprocess.run(comando, env=ambiente, capture_output=True, text=True, check=True).stdout
-    return float(re.search(rf"Tempo {versione}:\s+([\d.]+)", uscita).group(1))
+
+    for riga in uscita.splitlines():
+        if riga.startswith("Tempo"):
+            return float(riga.split()[2])
 
 
+prove = [("sequenziale", 1, "static")]
 if args.prova == "thread":
-    configurazioni = [(v, t, "dynamic,16") for v in ("parallelo", "simd", "float") for t in numeri_thread]
-elif args.prova == "vettorizzazione":
-    versioni = ("simd_spento", "simd", "float_spento", "float")
-    configurazioni = [(v, t, "dynamic,16") for t in (1, max(numeri_thread)) for v in versioni]
+    for versione in ["parallelo", "simd", "float"]:
+        for thread in numeri_thread:
+            prove.append((versione, thread, "dynamic,16"))
+elif args.prova == "scheduling":
+    for scheduling in ["static", "static,1", "static,16", "dynamic,1", "dynamic,16", "dynamic,256", "dynamic,1000", "guided"]:
+        prove.append(("parallelo", max_thread, scheduling))
 else:
-    configurazioni = [("parallelo", max(numeri_thread), s) for s in SCHEDULING]
+    for thread in [1, max_thread]:
+        for versione in ["simd_spento", "simd", "float_spento", "float"]:
+            prove.append((versione, thread, "dynamic,16"))
 
 print("Riscaldamento...")
-lancia("parallelo", max(numeri_thread), "dynamic,16")
+misura("parallelo", max_thread, "dynamic,16")
 
-# un giro completo alla volta: se il computer rallenta, il rallentamento tocca tutte le configurazioni
-tempi_seq = []
-tempi = {c: [] for c in configurazioni}
-for giro in range(args.ripetizioni):
-    print(f"Giro {giro + 1} di {args.ripetizioni}")
-    tempi_seq.append(lancia("sequenziale", max(numeri_thread), "dynamic,16"))
-    for c in configurazioni:
-        tempi[c].append(lancia(*c))
+tempi = {prova: [] for prova in prove}
+for i in range(args.ripetizioni):
+    print(f"Giro {i + 1} di {args.ripetizioni}")
+    for prova in prove:
+        tempi[prova].append(misura(*prova))
 
-nome_file = f"risultati/misure_{args.prova}{suffisso}_{args.macchina}.csv"
-media_seq = statistics.mean(tempi_seq)
+media_seq = statistics.mean(tempi[prove[0]])
 
-print(f"\n{'versione':>12} {'thread':>6} {'scheduling':>12} {'media':>8} {'mediana':>8} {'dev.std':>8} {'min':>8} {'max':>8} {'speedup':>8}")
-with open(nome_file, "w", newline="") as f:
+with open(file_uscita, "w", newline="") as f:
     tabella = csv.writer(f)
     tabella.writerow(["punti", "versione", "thread", "scheduling", "media", "mediana", "dev_std", "min", "max", "speedup"])
-    righe = [("sequenziale", 1, "-", tempi_seq)] + [(*c, tempi[c]) for c in configurazioni]
-    for versione, thread, scheduling, valori in righe:
-        media = statistics.mean(valori)
-        mediana = statistics.median(valori)
-        dev = statistics.stdev(valori) if len(valori) > 1 else 0.0
-        speedup = media_seq / media
-        print(f"{versione:>12} {thread:>6} {scheduling:>12} {media:8.3f} {mediana:8.3f} {dev:8.3f} {min(valori):8.3f} {max(valori):8.3f} {speedup:8.2f}")
-        tabella.writerow([args.n, versione, thread, scheduling, f"{media:.4f}", f"{mediana:.4f}", f"{dev:.4f}", min(valori), max(valori), f"{speedup:.3f}"])
+    print()
+    print("    versione thread   scheduling    media  mediana  dev.std      min      max  speedup")
 
-print(f"\nSalvato in {nome_file}")
+    for prova in prove:
+        versione, thread, scheduling = prova
+        if versione == "sequenziale":
+            scheduling = "-"
+        media = statistics.mean(tempi[prova])
+        mediana = statistics.median(tempi[prova])
+        dev_std = statistics.stdev(tempi[prova])
+        minimo = min(tempi[prova])
+        massimo = max(tempi[prova])
+        speedup = media_seq / media
+
+        print(f"{versione:>12} {thread:>6} {scheduling:>12} {media:8.3f} {mediana:8.3f} {dev_std:8.3f} {minimo:8.3f} {massimo:8.3f} {speedup:8.2f}")
+        tabella.writerow([args.n, versione, thread, scheduling, f"{media:.4f}", f"{mediana:.4f}", f"{dev_std:.4f}", minimo, massimo, f"{speedup:.3f}"])
+
+print(f"\nSalvato in {file_uscita}")

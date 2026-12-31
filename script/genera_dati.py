@@ -18,7 +18,6 @@ punti, _, centri = make_blobs(
     return_centers=True,
 )
 
-# i centri veri servono dopo per controllare che Mean Shift li ritrovi
 np.savetxt(f"dati/punti_{args.n}.csv", punti, delimiter=",", header="x,y", comments="", fmt="%.6f")
 np.savetxt(f"dati/centri_{args.n}.csv", centri, delimiter=",", header="x,y", comments="", fmt="%.6f")
 
