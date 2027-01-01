@@ -10,15 +10,16 @@ parser.add_argument("--n", type=int, default=10000, help="numero di punti dei da
 parser.add_argument("--h", type=float, default=1.0, help="bandwidth")
 parser.add_argument("--ripetizioni", type=int, default=5, help="almeno 2, altrimenti non c'è deviazione standard")
 parser.add_argument("--thread", default="1,2,4,6,8,10", help="numeri di thread da provare")
-parser.add_argument("--macchina", default="mac", help="nome del computer, finisce nel nome del file")
+parser.add_argument("--macchina", default="mac", help="nome del computer, cioè la cartella dentro risultati")
 parser.add_argument("--ordinati", action="store_true", help="usa i punti ordinati da ordina_punti.py")
 args = parser.parse_args()
 
 file_punti = f"dati/punti_{args.n}.csv"
-file_uscita = f"risultati/misure_{args.prova}_{args.macchina}.csv"
+file_uscita = f"risultati/{args.macchina}/misure_{args.prova}_{args.n}.csv"
 if args.ordinati:
     file_punti = f"dati/punti_{args.n}_ordinati.csv"
-    file_uscita = f"risultati/misure_{args.prova}_ordinati_{args.macchina}.csv"
+    file_uscita = f"risultati/{args.macchina}/misure_{args.prova}_{args.n}_ordinati.csv"
+os.makedirs(f"risultati/{args.macchina}", exist_ok=True)
 
 numeri_thread = [int(numero) for numero in args.thread.split(",")]
 max_thread = max(numeri_thread)
