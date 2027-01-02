@@ -1,0 +1,9 @@
+2000 punti, 10 thread, tempi in millisecondi
+
+versione     sincronizzazioni      mediana        min        max   speedup
+sequenziale  nessuna                  9.43       8.07      12.87     1.000  ok
+critical     una per coppia        1603.39    1523.22    1654.12     0.006  ok
+atomic       una per coppia         943.74     909.70     952.40     0.010  ok
+critical     una per punto            1.84       1.83       1.84     5.135  ok
+atomic       una per punto            1.83       1.82       1.84     5.164  ok
+reduction    una per thread           1.86       1.73       1.86     5.075  ok

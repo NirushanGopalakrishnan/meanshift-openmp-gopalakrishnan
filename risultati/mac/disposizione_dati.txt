@@ -1,0 +1,7 @@
+10000 punti in 3 dimensioni, tempi in millisecondi (mediana di 5)
+
+tipo     thread        AoS        SoA   guadagno
+double        1     179.52     167.72       1.07  ok
+float         1      78.80      76.22       1.03  ok
+double       10      39.42      37.37       1.05  ok
+float        10      16.79      16.48       1.02  ok
